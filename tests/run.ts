@@ -84,11 +84,41 @@ async function main() {
   assert.equal(mediaGroup?.attachments.length, 1);
   assert.ok(store.getBlobPath(String(mediaGroup?.attachments[0].blobId)));
 
+  for (const [id, content] of [["splice-1", "片段一"], ["splice-2", "片段二"]] as const) {
+    store.upsertCard({
+      id,
+      groupId: "group-a-text",
+      ownerType: "character",
+      ownerId: "char-a",
+      kind: "text",
+      content,
+      createdAt: 2,
+      updatedAt: 2,
+    } as any);
+  }
   store.setMeta("settings", {
     ...store.getSettings(),
     allowRephrase: false,
     allowCharacterRequestResend: false,
     cardTypeWeights: { text: 1, sticker: 0, image: 0, emoji: 0, pat: 0 },
+    allowSpliceCard: true,
+    spliceCardProbability: 1,
+    spliceCardMinSegments: 2,
+    spliceCardMaxSegments: 2,
+    allowSpliceLearn: false,
+    quoteProbability: 0,
+  });
+  const spliceResult = await engine.processIncomingText("拼一句");
+  assert.ok(spliceResult.messages.some((message) => message.kind === "splice_card"));
+  const spliceMessage = spliceResult.messages.find((message) => message.kind === "splice_card");
+  assert.ok(spliceMessage?.content);
+
+  store.setMeta("settings", {
+    ...store.getSettings(),
+    allowRephrase: false,
+    allowCharacterRequestResend: false,
+    cardTypeWeights: { text: 1, sticker: 0, image: 0, emoji: 0, pat: 0 },
+    allowSpliceCard: false,
     quoteProbability: 1,
   });
   const quoted = await engine.processIncomingText("引用测试", undefined, { wechatMessageId: "wx-msg-123" });
@@ -126,6 +156,7 @@ async function main() {
     allowCharacterRequestResend: false,
     cardTypeWeights: { text: 1, sticker: 0, image: 0, emoji: 0, pat: 0 },
     ttsAutoTTSOverride: "on",
+    allowSpliceCard: false,
     quoteProbability: 0,
   });
   const ttsResult = await engine.processIncomingText("语音测试");

@@ -3,6 +3,7 @@ import type { Card, CharacterSettings, MediaGroup, Message } from "../types.js";
 import type { RelayStore } from "../db.js";
 import { isCardSendableAt } from "./cardSendTime.js";
 import { normalizeTtsConfig, synthesizeTts, type TtsConfig } from "../tts.js";
+import { runSplice } from "./spliceEngine.js";
 import {
   deriveRoleSignalActivity,
   getRoleSignalState,
@@ -462,11 +463,35 @@ export class ReplyEngine {
       return { messages: [], userMessage };
     }
 
+    const replies: Message[] = [];
+    if (settings.allowSpliceCard === true && this.random() < Number(settings.spliceCardProbability ?? 0.1)) {
+      const snapshot = runSplice(this.store, characterId, settings);
+      if (snapshot) {
+        const message: Message = {
+          id: uid(),
+          roomId: characterId,
+          characterId,
+          senderId: characterId,
+          role: "character",
+          kind: "splice_card",
+          content: snapshot.assembled,
+          spliceSnapshot: snapshot,
+          createdAt: this.now(),
+        };
+        this.store.insertMessage(message);
+        this.store.addMirrorEvent("message.created", { message });
+        if (snapshot.learnedSegmentIds?.length) {
+          this.store.addMirrorEvent("cards.updated", { groups: this.store.listGroups(), cards: this.store.listCards() });
+        }
+        replies.push(message);
+        await send?.(message);
+      }
+    }
+
     const minReplies = Math.max(1, Number(settings.minRepliesPerTurn ?? 1));
     const maxReplies = Math.max(minReplies, Number(settings.maxRepliesPerTurn ?? 2));
     const targetCount = randomInt(this.random, minReplies, maxReplies);
     const weights = { ...DEFAULT_REPLY_WEIGHTS, ...(settings.cardTypeWeights || {}) } as Record<string, number>;
-    const replies: Message[] = [];
     const ttsConfig = normalizeTtsConfig(this.store.getMeta<TtsConfig>("tts.config"));
     const ttsMaxCount = Math.max(0, Number(settings.ttsAutoTTSMaxCountOverride ?? ttsConfig.autoTtsMaxCount ?? 1));
     let ttsCount = 0;
