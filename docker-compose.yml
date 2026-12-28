@@ -1,0 +1,15 @@
+services:
+  relay:
+    build: .
+    container_name: bubble-signal-relay
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8787}:8787"
+    environment:
+      PORT: 8787
+      HOST: 0.0.0.0
+      DATA_DIR: /app/data
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+    volumes:
+      - ./data:/app/data

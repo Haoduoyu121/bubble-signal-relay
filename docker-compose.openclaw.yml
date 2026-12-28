@@ -1,0 +1,23 @@
+# Optional OpenClaw sidecar.
+#
+# The default relay uses the official WeChat iLink channel directly and does not
+# need OpenClaw or an LLM. This optional profile is provided for users who want
+# to run OpenClaw / the official ClawBot plugin alongside the relay for future
+# AI or tool integration.
+#
+# Start with:
+#   OPENCLAW_GATEWAY_TOKEN=change-me docker compose -f docker-compose.openclaw.yml up -d
+# Or run onboarding:
+#   docker compose -f docker-compose.openclaw.yml run --rm openclaw-gateway openclaw onboard
+services:
+  openclaw-gateway:
+    image: ghcr.io/openclaw/openclaw:${OPENCLAW_TAG:-latest}
+    container_name: bubble-signal-openclaw
+    restart: unless-stopped
+    environment:
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:-change-me}
+    volumes:
+      - ./data/openclaw:/home/node/.openclaw
+      - ./data/openclaw-workspace:/home/node/openclaw/workspace
+    ports:
+      - "18789:18789"

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>泡泡信号 · 云端中继</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="shell">
+    <div class="brand">
+      <div class="brand-mark">泡</div>
+      <div>
+        <h1>泡泡信号 · 云端中继</h1>
+        <p>个人 1v1 · 微信 ClawBot · 本地泡泡信号只读镜像</p>
+      </div>
+    </div>
+
+    <section id="setupCard" class="card hidden">
+      <h2>初始化实例</h2>
+      <p class="hint">这个实例只服务一个用户、一个微信 ClawBot、一个当前角色。设置管理密码后进入初始化向导。</p>
+      <div id="setupTokenWrap" class="hidden">
+        <label for="setupToken">初始化口令（部署方提供）</label>
+        <input id="setupToken" type="text" autocomplete="off" />
+      </div>
+      <label for="setupPassword">管理密码（至少 8 位）</label>
+      <input id="setupPassword" type="password" autocomplete="new-password" />
+      <label for="setupPassword2">再次输入管理密码</label>
+      <input id="setupPassword2" type="password" autocomplete="new-password" />
+      <div class="btn-row">
+        <button id="setupBtn" class="btn">初始化</button>
+      </div>
+      <div id="setupNotice" class="notice hidden"></div>
+    </section>
+
+    <section id="loginCard" class="card hidden">
+      <h2>登录管理台</h2>
+      <p class="hint">这个实例已经初始化。输入管理密码继续。</p>
+      <label for="loginPassword">管理密码</label>
+      <input id="loginPassword" type="password" autocomplete="current-password" />
+      <div class="btn-row">
+        <button id="loginBtn" class="btn">登录</button>
+      </div>
+      <div id="loginNotice" class="notice hidden"></div>
+    </section>
+
+    <div id="dashboard" class="hidden">
+      <section class="card">
+        <h2>当前状态</h2>
+        <div id="statusNotice" class="notice hidden"></div>
+        <div class="stats">
+          <div class="stat"><div class="label">当前角色</div><div class="value" id="statCharacter">—</div></div>
+          <div class="stat"><div class="label">字卡</div><div class="value" id="statCards">0</div></div>
+          <div class="stat"><div class="label">微信绑定</div><div class="value" id="statWechat">未绑定</div></div>
+          <div class="stat"><div class="label">消息记录</div><div class="value" id="statMessages">0</div></div>
+        </div>
+        <div class="btn-row">
+          <button id="refreshBtn" class="btn secondary">刷新状态</button>
+          <button id="logoutAdminBtn" class="btn secondary">退出管理台</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>1. 上传泡泡信号角色</h2>
+        <p class="hint">上传泡泡信号的 <span class="mono">.heartbox</span> 备份文件，只导入选中的当前角色、它的字卡和图片。暂时会创建微信对话记录，不会上传旧聊天记录。</p>
+        <input id="backupFile" type="file" accept=".heartbox,.json,application/json" />
+        <div id="characterSelectWrap" class="hidden">
+          <label for="characterSelect">选择要导入的角色</label>
+          <select id="characterSelect"></select>
+          <label style="display:flex; align-items:center; gap:8px; color:var(--muted);">
+            <input id="includePublic" type="checkbox" checked />
+            同时导入公共字卡（角色原本抽卡池会使用公共字卡）
+          </label>
+          <div class="btn-row">
+            <button id="importBtn" class="btn">导入所选角色</button>
+          </div>
+        </div>
+        <div id="importNotice" class="notice hidden"></div>
+      </section>
+
+      <section class="card">
+        <h2>2. 绑定微信 ClawBot</h2>
+        <p class="hint">每个用户只能绑定自己的微信 ClawBot。点击生成二维码后，用微信扫码并在手机上确认。如果手机要求数字验证码，请在下方输入。</p>
+        <div class="btn-row">
+          <button id="qrBtn" class="btn">生成绑定二维码</button>
+          <button id="wechatLogoutBtn" class="btn secondary">解除绑定</button>
+        </div>
+        <div id="qrResult" class="hidden">
+          <img id="qrImage" class="qr" alt="微信绑定二维码" />
+          <div id="qrStatus" class="notice"></div>
+          <div id="verifyWrap" class="hidden">
+            <label for="verifyCode">手机微信显示的数字验证码</label>
+            <div class="inline">
+              <input id="verifyCode" type="text" inputmode="numeric" autocomplete="one-time-code" style="max-width:220px;" />
+              <button id="verifyBtn" class="btn secondary">提交验证码</button>
+            </div>
+          </div>
+        </div>
+        <div id="wechatNotice" class="notice hidden"></div>
+      </section>
+
+      <section class="card">
+        <h2>3. 本地泡泡信号镜像配对</h2>
+        <p class="hint">在本地泡泡信号的“云端镜像”设置里填入中继地址和配对码。本地端只读，不能发送微信消息。配对码只保存在这个中继里。</p>
+        <label>中继地址</label>
+        <div class="inline">
+          <input id="relayBaseUrl" type="text" readonly value="" />
+          <button id="copyBaseBtn" class="btn secondary">复制</button>
+        </div>
+        <label>镜像配对码</label>
+        <div class="inline">
+          <input id="mirrorToken" type="text" readonly />
+          <button id="copyMirrorBtn" class="btn secondary">复制</button>
+        </div>
+        <div id="pairNotice" class="notice hidden"></div>
+      </section>
+
+      <section class="card">
+        <h2>4. 测试回复引擎</h2>
+        <p class="hint">只运行泡泡信号抽卡/回复/角色信号引擎，不发送到微信，也不会调用任何 LLM。用于确认字卡已正确导入。</p>
+        <div class="inline">
+          <input id="testText" type="text" placeholder="例如：在吗？" style="flex:1;" />
+          <button id="testBtn" class="btn">测试</button>
+        </div>
+        <div id="testNotice" class="notice hidden"></div>
+        <div id="testMessages" class="message-list"></div>
+      </section>
+    </div>
+
+    <div class="footer">
+      泡泡信号云端中继 · 本地数据不上传中心服务器 · 仅使用微信 ClawBot 官方个人单聊通道
+    </div>
+  </main>
+  <script src="/setup.js"></script>
+</body>
+</html>
