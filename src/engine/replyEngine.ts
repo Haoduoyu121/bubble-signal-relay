@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { Card, CharacterSettings, MediaGroup, Message } from "../types.js";
 import type { RelayStore } from "../db.js";
 import { isCardSendableAt } from "./cardSendTime.js";
+import { normalizeTtsConfig, synthesizeTts, type TtsConfig } from "../tts.js";
 import {
   deriveRoleSignalActivity,
   getRoleSignalState,
@@ -261,6 +262,33 @@ export class ReplyEngine {
     return { message, mediaGroup };
   }
 
+  private async maybeAttachTts(message: Message, settings: CharacterSettings, ttsCount: number, maxCount: number): Promise<Message> {
+    if (message.role !== "character" || !message.content || message.kind === "media_group" || message.kind === "audio") return message;
+    const config = normalizeTtsConfig(this.store.getMeta<TtsConfig>("tts.config"));
+    if (!config.enabled) return message;
+    const override = settings.ttsAutoTTSOverride;
+    if (override === "off") return message;
+    const autoTts = override === "on" ? true : config.autoTts;
+    if (!autoTts || ttsCount >= maxCount) return message;
+    const probability = Number(settings.ttsAutoTTSProbabilityOverride ?? config.autoTtsProbability ?? 0.2);
+    if (this.random() > Math.max(0, Math.min(1, probability))) return message;
+    try {
+      const audio = await synthesizeTts(config, message.content);
+      const blobId = `tts-${uid()}.${audio.extension}`;
+      this.store.addBlobBuffer(blobId, audio.mime, audio.buffer);
+      return {
+        ...message,
+        kind: "audio",
+        audioBlobId: blobId,
+        audioText: message.content,
+        audioGenerationMode: "original",
+      };
+    } catch (error: any) {
+      console.warn("[tts] 生成失败，退回文字:", error?.message || error);
+      return message;
+    }
+  }
+
   private createTextMessage(card: Card | null, characterId: string, content: string): Message {
     return {
       id: uid(),
@@ -418,6 +446,9 @@ export class ReplyEngine {
     const targetCount = randomInt(this.random, minReplies, maxReplies);
     const weights = { ...DEFAULT_REPLY_WEIGHTS, ...(settings.cardTypeWeights || {}) } as Record<string, number>;
     const replies: Message[] = [];
+    const ttsConfig = normalizeTtsConfig(this.store.getMeta<TtsConfig>("tts.config"));
+    const ttsMaxCount = Math.max(0, Number(settings.ttsAutoTTSMaxCountOverride ?? ttsConfig.autoTtsMaxCount ?? 1));
+    let ttsCount = 0;
 
     for (let i = 0; i < targetCount; i += 1) {
       if (i > 0) await this.sleep(500 + this.random() * 2000);
@@ -453,7 +484,10 @@ export class ReplyEngine {
         ? settings.fallbackReplyTexts
         : DEFAULT_FALLBACK_REPLIES;
       const content = card ? card.content : (pick(this.random, fallbackPool as string[]) || DEFAULT_FALLBACK_REPLIES[0]);
-      const message = this.createTextMessage(card, characterId, content);
+      let message = this.createTextMessage(card, characterId, content);
+      const withTts = await this.maybeAttachTts(message, settings, ttsCount, ttsMaxCount);
+      if (withTts.audioBlobId) ttsCount += 1;
+      message = withTts;
       this.store.insertMessage(message);
       this.store.addMirrorEvent("message.created", { message });
       if (card) this.markCardUsed(card);

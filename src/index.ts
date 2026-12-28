@@ -8,6 +8,7 @@ import { analyzePackage, importPackageIntoStore } from "./importer.js";
 import { WeChatILinkClient } from "./wechat/ilink.js";
 import { WeChatRuntime } from "./wechat/runtime.js";
 import type { Card, Character, CharacterSettings, Message, SetupPackage } from "./types.js";
+import { normalizeTtsConfig, synthesizeTts, type TtsConfig } from "./tts.js";
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -237,6 +238,45 @@ app.delete("/api/admin/cards/:id", requireAdmin, (req, res) => {
   store.addMirrorEvent("cards.updated", { groups: store.listGroups(), cards: store.listCards() });
   res.json({ ok: true });
 });
+
+app.get("/api/admin/tts", requireAdmin, (_req, res) => {
+  const config = normalizeTtsConfig(store.getMeta<TtsConfig>("tts.config"));
+  res.json({
+    ok: true,
+    config: {
+      ...config,
+      apiKey: config.apiKey ? "***" : "",
+      apiKeyConfigured: !!config.apiKey,
+    },
+  });
+});
+
+app.put("/api/admin/tts", requireAdmin, wrap(async (req, res) => {
+  const existing = normalizeTtsConfig(store.getMeta<TtsConfig>("tts.config"));
+  const input = req.body || {};
+  const incomingKey = input.apiKey === undefined ? existing.apiKey : String(input.apiKey || "").trim();
+  const next = normalizeTtsConfig({
+    ...existing,
+    ...input,
+    apiKey: incomingKey === "***" ? existing.apiKey : incomingKey,
+  });
+  store.setMeta("tts.config", next);
+  res.json({
+    ok: true,
+    config: {
+      ...next,
+      apiKey: next.apiKey ? "***" : "",
+      apiKeyConfigured: !!next.apiKey,
+    },
+  });
+}));
+
+app.post("/api/admin/tts/test", requireAdmin, wrap(async (req, res) => {
+  const config = normalizeTtsConfig(store.getMeta<TtsConfig>("tts.config"));
+  const text = String(req.body?.text || "你好，这是泡泡信号的语音测试。").trim();
+  const audio = await synthesizeTts(config, text);
+  res.json({ ok: true, mime: audio.mime, extension: audio.extension, bytes: audio.buffer.length });
+}));
 
 app.post("/api/admin/wechat/qr", requireAdmin, wrap(async (_req, res) => {
   const session = await wechatClient.createLoginSession();

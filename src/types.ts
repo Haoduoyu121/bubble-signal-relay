@@ -104,6 +104,9 @@ export interface Message {
   cardSnapshot?: Record<string, any>;
   imageBlobIds?: string[];
   mediaGroupId?: string;
+  audioBlobId?: string;
+  audioText?: string;
+  audioGenerationMode?: "original" | "translated";
   [key: string]: unknown;
 }
 

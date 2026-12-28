@@ -52,6 +52,25 @@ async function boot() {
   await refreshStatus();
 }
 
+async function refreshTts() {
+  try {
+    const result = await api("/api/admin/tts");
+    const config = result.config || {};
+    $("ttsEnabled").checked = !!config.enabled;
+    $("ttsAuto").checked = !!config.autoTts;
+    $("ttsBaseUrl").value = config.baseUrl || "";
+    $("ttsApiKey").value = "";
+    $("ttsApiKey").placeholder = config.apiKeyConfigured ? "已配置，留空保持" : "输入 API Key";
+    $("ttsModel").value = config.model || "";
+    $("ttsVoice").value = config.voice || "";
+    $("ttsFormat").value = config.format || "mp3";
+    $("ttsProb").value = config.autoTtsProbability ?? 0.2;
+    $("ttsMax").value = config.autoTtsMaxCount ?? 1;
+  } catch (error) {
+    notice($("ttsNotice"), error.message, "error");
+  }
+}
+
 async function refreshStatus() {
   try {
     const status = await api("/api/admin/status");
@@ -61,6 +80,7 @@ async function refreshStatus() {
     $("statWechat").textContent = status.wechat?.configured ? (status.wechat.running ? "已连接" : "已绑定") : "未绑定";
     $("mirrorToken").value = status.mirrorToken || "";
     $("relayBaseUrl").value = window.location.origin;
+    await refreshTts();
     notice($("statusNotice"), "");
     if (status.wechat?.lastError) {
       notice($("wechatNotice"), status.wechat.lastError, "error");
@@ -259,6 +279,49 @@ async function copyText(id, messageTarget) {
 }
 $("copyBaseBtn").addEventListener("click", () => copyText("relayBaseUrl", "pairNotice"));
 $("copyMirrorBtn").addEventListener("click", () => copyText("mirrorToken", "pairNotice"));
+
+$("ttsSaveBtn").addEventListener("click", async () => {
+  $("ttsSaveBtn").disabled = true;
+  notice($("ttsNotice"), "正在保存 TTS 配置……");
+  try {
+    const result = await api("/api/admin/tts", {
+      method: "PUT",
+      body: {
+        enabled: $("ttsEnabled").checked,
+        autoTts: $("ttsAuto").checked,
+        baseUrl: $("ttsBaseUrl").value.trim(),
+        apiKey: $("ttsApiKey").value.trim() || "***",
+        model: $("ttsModel").value.trim() || "gpt-4o-mini-tts",
+        voice: $("ttsVoice").value.trim() || "alloy",
+        format: $("ttsFormat").value.trim() || "mp3",
+        autoTtsProbability: Number($("ttsProb").value || 0.2),
+        autoTtsMaxCount: Number($("ttsMax").value || 1),
+      },
+    });
+    notice($("ttsNotice"), result.config?.apiKeyConfigured ? "TTS 配置已保存。" : "TTS 配置已保存，但还没有 API Key。", "ok");
+    await refreshTts();
+  } catch (error) {
+    notice($("ttsNotice"), error.message, "error");
+  } finally {
+    $("ttsSaveBtn").disabled = false;
+  }
+});
+
+$("ttsTestBtn").addEventListener("click", async () => {
+  $("ttsTestBtn").disabled = true;
+  notice($("ttsNotice"), "正在测试语音合成……");
+  try {
+    const result = await api("/api/admin/tts/test", {
+      method: "POST",
+      body: { text: "你好，这是泡泡信号的语音测试。" },
+    });
+    notice($("ttsNotice"), `语音合成成功：${result.bytes} 字节，${result.mime}`, "ok");
+  } catch (error) {
+    notice($("ttsNotice"), error.message, "error");
+  } finally {
+    $("ttsTestBtn").disabled = false;
+  }
+});
 
 $("testBtn").addEventListener("click", async () => {
   const text = $("testText").value.trim();

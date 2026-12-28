@@ -116,7 +116,47 @@
       </section>
 
       <section class="card">
-        <h2>4. 测试回复引擎</h2>
+        <h2>4. 可选 TTS 语音</h2>
+        <p class="hint">默认不启用。配置 OpenAI 兼容的语音合成接口后，文字回复可附带音频文件发送到微信。当前微信 iLink 原生语音气泡不稳定，因此以音频文件形式发送。</p>
+        <label style="display:flex; align-items:center; gap:8px; color:var(--muted);">
+          <input id="ttsEnabled" type="checkbox" />
+          启用 TTS
+        </label>
+        <label style="display:flex; align-items:center; gap:8px; color:var(--muted);">
+          <input id="ttsAuto" type="checkbox" />
+          自动把部分文字回复转成语音
+        </label>
+        <label for="ttsBaseUrl">OpenAI 兼容接口地址</label>
+        <input id="ttsBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
+        <label for="ttsApiKey">API Key（留空则保持已有值）</label>
+        <input id="ttsApiKey" type="password" autocomplete="off" placeholder="已配置时显示 ***" />
+        <label for="ttsModel">TTS 模型</label>
+        <input id="ttsModel" type="text" placeholder="gpt-4o-mini-tts" />
+        <label for="ttsVoice">音色</label>
+        <input id="ttsVoice" type="text" placeholder="alloy" />
+        <div class="inline" style="margin-top:10px;">
+          <div style="flex:1; min-width:120px;">
+            <label for="ttsFormat">音频格式</label>
+            <input id="ttsFormat" type="text" placeholder="mp3" />
+          </div>
+          <div style="flex:1; min-width:120px;">
+            <label for="ttsProb">自动 TTS 概率（0-1）</label>
+            <input id="ttsProb" type="number" min="0" max="1" step="0.05" value="0.2" />
+          </div>
+          <div style="flex:1; min-width:120px;">
+            <label for="ttsMax">每次最多语音条数</label>
+            <input id="ttsMax" type="number" min="0" step="1" value="1" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="ttsSaveBtn" class="btn secondary">保存 TTS 配置</button>
+          <button id="ttsTestBtn" class="btn secondary">测试语音合成</button>
+        </div>
+        <div id="ttsNotice" class="notice hidden"></div>
+      </section>
+
+      <section class="card">
+        <h2>5. 测试回复引擎</h2>
         <p class="hint">只运行泡泡信号抽卡/回复/角色信号引擎，不发送到微信，也不会调用任何 LLM。用于确认字卡已正确导入。</p>
         <div class="inline">
           <input id="testText" type="text" placeholder="例如：在吗？" style="flex:1;" />

@@ -65,6 +65,7 @@ http://<服务器公网IP>:8787
 - 角色信号计算；
 - 角色信号自动调整；
 - 抽卡使用次数/最近使用时间记录；
+- 可选 TTS：OpenAI 兼容语音合成，文字回复可附带音频文件；
 - 不调用任何 LLM 决定回复。
 
 ### 微信通道
@@ -158,6 +159,9 @@ DATA_DIR=./data-test PORT=8787 npm run dev
 | POST | `/api/admin/wechat/logout` | 解除微信绑定 |
 | POST | `/api/admin/wechat/reconnect` | 重启微信连接 |
 | POST | `/api/admin/test-reply` | 仅测试云端引擎，不发送微信 |
+| GET | `/api/admin/tts` | 读取 TTS 配置（Key 脱敏） |
+| PUT | `/api/admin/tts` | 保存 TTS 配置 |
+| POST | `/api/admin/tts/test` | 测试语音合成 |
 | GET | `/api/mirror/snapshot` | 本地镜像快照 |
 | GET | `/api/mirror/events` | 镜像事件（预留给后续增量同步） |
 | GET | `/api/mirror/blob/:id` | 镜像图片/媒体 |
@@ -178,7 +182,7 @@ DATA_DIR=./data-test PORT=8787 npm run dev
 - 只支持一个当前角色、一个微信 ClawBot、一个用户；
 - 不支持群聊、公众号、企业微信；
 - 表情包按图片形式发送，不保证微信原生表情包；
-- TTS/语音效果尚未接入；
+- TTS 已支持 OpenAI 兼容合成并以音频文件发送；微信原生语音气泡暂不保证；
 - 参考原版回复引擎的引用、拼字卡、撤回、自动改字卡等扩展功能尚未迁移；
 - 本地镜像当前使用快照轮询，事件增量同步接口已预留；
 - 官方 OpenClaw/ClawBot 通道可直接使用官方插件；本项目核心模式使用官方 iLink 直连，避免无关 LLM 参与；

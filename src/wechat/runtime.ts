@@ -150,6 +150,22 @@ export class WeChatRuntime {
       if (!reply || reply.role !== "character") return;
       if (!contextToken) return;
       try {
+        if (reply.kind === "audio" && reply.audioBlobId) {
+          const path = this.store.getBlobPath(reply.audioBlobId);
+          const meta = this.store.getBlobMeta(reply.audioBlobId);
+          if (path && meta) {
+            const extension = String(meta.mime || "").includes("wav") ? "wav" : String(meta.mime || "").includes("ogg") ? "ogg" : "mp3";
+            try {
+              await this.client.sendFile(account, from, path, meta.mime || "audio/mpeg", `voice.${extension}`, contextToken);
+              return;
+            } catch (error: any) {
+              this.lastError = String(error?.message || error);
+              console.error("[wechat] send audio failed, falling back to text", this.lastError);
+            }
+          }
+          if (reply.content) await this.client.sendText(account, from, reply.content, contextToken);
+          return;
+        }
         if (reply.kind === "media_group" && reply.mediaGroupId) {
           const group = this.store.getMediaGroup(reply.mediaGroupId);
           for (const attachment of group?.attachments || []) {

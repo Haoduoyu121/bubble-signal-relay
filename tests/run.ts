@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -82,6 +83,44 @@ async function main() {
   assert.ok(mediaGroup);
   assert.equal(mediaGroup?.attachments.length, 1);
   assert.ok(store.getBlobPath(String(mediaGroup?.attachments[0].blobId)));
+
+  // Optional TTS: a local OpenAI-compatible speech endpoint returns a fake MP3.
+  const fakeServer = http.createServer((request, response) => {
+    if (request.method === "POST" && request.url === "/audio/speech") {
+      response.setHeader("Content-Type", "audio/mpeg");
+      response.end(Buffer.from("fake-mp3-audio"));
+      return;
+    }
+    response.statusCode = 404;
+    response.end("not found");
+  });
+  await new Promise<void>((resolve) => fakeServer.listen(0, "127.0.0.1", resolve));
+  const address = fakeServer.address();
+  const port = typeof address === "object" && address ? address.port : 0;
+  store.setMeta("tts.config", {
+    enabled: true,
+    baseUrl: `http://127.0.0.1:${port}`,
+    apiKey: "test-key",
+    model: "tts-test",
+    voice: "alloy",
+    format: "mp3",
+    autoTts: true,
+    autoTtsProbability: 1,
+    autoTtsMaxCount: 1,
+  });
+  store.setMeta("settings", {
+    ...store.getSettings(),
+    allowRephrase: false,
+    allowCharacterRequestResend: false,
+    cardTypeWeights: { text: 1, sticker: 0, image: 0, emoji: 0, pat: 0 },
+    ttsAutoTTSOverride: "on",
+  });
+  const ttsResult = await engine.processIncomingText("语音测试");
+  assert.equal(ttsResult.messages.length, 1);
+  assert.equal(ttsResult.messages[0].kind, "audio");
+  assert.ok(ttsResult.messages[0].audioBlobId);
+  assert.ok(store.getBlobPath(String(ttsResult.messages[0].audioBlobId)));
+  await new Promise<void>((resolve) => fakeServer.close(() => resolve()));
 
   const activity = deriveRoleSignalActivity(store.listMessages(), 1000);
   const signal = getRoleSignalState("char-a", 1000, activity);

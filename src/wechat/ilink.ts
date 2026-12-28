@@ -385,4 +385,52 @@ export class WeChatILinkClient {
       },
     });
   }
+  async sendFile(account: WeChatAccount, to: string, filePath: string, mime: string, fileName: string, contextToken: string): Promise<void> {
+    const plaintext = await fs.readFile(filePath);
+    const rawsize = plaintext.length;
+    const rawfilemd5 = crypto.createHash("md5").update(plaintext).digest("hex");
+    const filesize = aesPaddedSize(rawsize);
+    const filekey = crypto.randomBytes(16).toString("hex");
+    const aeskey = crypto.randomBytes(16);
+    const uploadResp = await getUploadUrl(account, {
+      filekey,
+      media_type: 3,
+      to_user_id: to,
+      rawsize,
+      rawfilemd5,
+      filesize,
+      no_need_thumb: true,
+      aeskey: aeskey.toString("hex"),
+    });
+    const downloadParam = await uploadBufferToCdn({
+      buf: plaintext,
+      uploadFullUrl: uploadResp.upload_full_url,
+      uploadParam: uploadResp.upload_param,
+      filekey,
+      aeskey,
+    });
+    await sendMessage(account, {
+      msg: {
+        from_user_id: "",
+        to_user_id: to,
+        client_id: crypto.randomUUID(),
+        message_type: 2,
+        message_state: 2,
+        item_list: [{
+          type: MessageItemType.FILE,
+          file_item: {
+            media: {
+              encrypt_query_param: downloadParam,
+              aes_key: Buffer.from(aeskey.toString("hex")).toString("base64"),
+              encrypt_type: 1,
+            },
+            file_name: fileName,
+            len: String(rawsize),
+          },
+        }],
+        context_token: contextToken || undefined,
+      },
+    });
+  }
+
 }
