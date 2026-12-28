@@ -32,6 +32,7 @@ export class WeChatRuntime {
   private lastError = "";
   private lastPollAt = 0;
   private processedMessageIds: string[] = [];
+  private processing: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly store: RelayStore,
@@ -68,6 +69,7 @@ export class WeChatRuntime {
   async stop() {
     this.active = false;
     if (this.loopPromise) await this.loopPromise.catch(() => undefined);
+    await this.processing.catch(() => undefined);
   }
 
   async restart() {
@@ -112,6 +114,13 @@ export class WeChatRuntime {
         await sleep(2500);
       }
     }
+  }
+
+  private enqueue(task: () => Promise<void>) {
+    this.processing = this.processing.then(task).catch((error: any) => {
+      this.lastError = String(error?.message || error);
+      console.error("[wechat] queued processing failed", this.lastError);
+    });
   }
 
   private async handleMessage(message: any, account: { token: string; accountId: string; baseUrl: string; userId?: string }) {
@@ -162,7 +171,7 @@ export class WeChatRuntime {
       }
     };
 
-    try {
+    this.enqueue(async () => {
       if (images.length > 0) {
         const roomId = this.store.getCharacter()?.id || "";
         if (!roomId) return;
@@ -205,9 +214,6 @@ export class WeChatRuntime {
       } else if (text.trim()) {
         await this.engine.processIncomingText(text.trim(), send);
       }
-    } catch (error: any) {
-      this.lastError = String(error?.message || error);
-      console.error("[wechat] process incoming failed", this.lastError);
-    }
+    });
   }
 }
