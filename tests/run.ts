@@ -171,6 +171,23 @@ async function main() {
   assert.ok(signal.strength >= 30 && signal.strength <= 94);
   assert.ok(signal.label);
 
+  const directDir = fs.mkdtempSync(path.join(os.tmpdir(), "bsr-direct-test-"));
+  const directStore = new RelayStore(directDir);
+  const modules = (samplePackage() as any).modules;
+  const directImported = importPackageIntoStore(directStore, {
+    app: "heartbox",
+    version: 1,
+    characters: modules.characters,
+    characterSettings: modules.characterSettings,
+    cardGroups: modules.cardGroups,
+    cards: modules.cards,
+    blobs: modules.blobs,
+  } as any, "char-a");
+  assert.equal(directImported.cardCount, 2);
+  assert.ok(directStore.getBlobPath("img-a"));
+  directStore.close();
+  fs.rmSync(directDir, { recursive: true, force: true });
+
   store.close();
   fs.rmSync(dataDir, { recursive: true, force: true });
   console.log("relay tests passed");
