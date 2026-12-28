@@ -56,6 +56,40 @@ function pick<T>(random: () => number, list: T[]): T | null {
   return list[Math.floor(random() * list.length)] || null;
 }
 
+const REPHRASE_END_PUNCTUATION = /[\u3002\uFF01\uFF1F\uFF0C\u3001\uFF1B;~\uFF5E\n\r]+$/;
+const REPHRASE_CLAUSE_SPLIT = /[\u3002\uFF01\uFF1F\uFF0C\u3001\uFF1B;~\uFF5E\n\r]+/;
+const REPHRASE_ELLIPSIS = ["...", "\u2026", "\u2026\u2026"];
+const REPHRASE_SUFFIXES = ["\u3002", "\uFF1F", "\uFF01", "\u2026", ""];
+const RESEND_PHRASES = [
+  "这句我没太看懂，你重新说一遍？",
+  "你刚才那句话我没接住，再说一次？",
+  "等等，这句我想确认一下，你重新说？",
+  "我好像理解偏了，你重新说一遍好不好？",
+];;
+
+function pickWithRandom<T>(random: () => number, items: T[]): T {
+  return items[Math.floor(random() * items.length)] || items[0];
+}
+
+function buildRephraseText(raw: string, punctuationProbability: number, random: () => number): string | null {
+  const source = String(raw || "").replace(/\s+/g, " ").trim().replace(REPHRASE_END_PUNCTUATION, "").trim();
+  if (!source) return null;
+  const clauses = source.split(REPHRASE_CLAUSE_SPLIT).map((part) => part.trim()).filter(Boolean);
+  let text = clauses.length > 0 ? clauses[clauses.length - 1] : source;
+  text = text.replace(REPHRASE_END_PUNCTUATION, "").trim();
+  if (text.length > 6 && random() < 0.35) {
+    text = text.slice(1 + Math.floor(random() * Math.min(6, Math.floor(text.length * 0.25))));
+  }
+  if (!text) text = clauses[0] || source;
+  if (!text) return null;
+  const prefix = text.length >= 5 && random() < 0.45 ? pickWithRandom(random, REPHRASE_ELLIPSIS) : "";
+  const suffix = random() < Math.max(0, Math.min(1, punctuationProbability))
+    ? pickWithRandom(random, REPHRASE_SUFFIXES)
+    : "";
+  const result = `${prefix}${text}${suffix}`.trim();
+  return result || null;
+}
+
 function messageCardSnapshot(card: Card) {
   return {
     kind: card.kind,
@@ -277,6 +311,60 @@ export class ReplyEngine {
     this.store.addMirrorEvent("message.created", { message: notice });
   }
 
+  private async maybeRephrase(userMessage: Message, characterId: string, settings: CharacterSettings, send?: (message: Message) => void | Promise<void>) {
+    if (settings.allowRephrase !== true) return;
+    const source = String(userMessage.content || "").trim();
+    if (!source || source.startsWith("[")) return;
+    const probability = Math.max(0, Math.min(1, Number(settings.rephraseProbability ?? 0.15)));
+    if (this.random() >= probability) return;
+    const content = buildRephraseText(source, Number(settings.rephrasePunctuationProbability ?? 0.5), this.random);
+    if (!content) return;
+    const message: Message = {
+      id: uid(),
+      roomId: characterId,
+      characterId,
+      senderId: characterId,
+      role: "character",
+      kind: "text",
+      content,
+      rephraseSnapshot: {
+        sourceMessageId: userMessage.id,
+        sourceText: source,
+      },
+      createdAt: this.now(),
+    };
+    this.store.insertMessage(message);
+    this.store.addMirrorEvent("message.created", { message });
+    await send?.(message);
+  }
+
+  private async maybeRequestResend(userMessage: Message, characterId: string, settings: CharacterSettings, send?: (message: Message) => void | Promise<void>): Promise<boolean> {
+    if (settings.allowCharacterRequestResend === false) return false;
+    const source = String(userMessage.content || "").trim();
+    if (!source || source.startsWith("[")) return false;
+    const probability = Math.max(0, Math.min(1, Number(settings.requestResendProbability ?? 0.08)));
+    if (this.random() >= probability) return false;
+    const message: Message = {
+      id: uid(),
+      roomId: characterId,
+      characterId,
+      senderId: characterId,
+      role: "character",
+      kind: "text",
+      content: pickWithRandom(this.random, RESEND_PHRASES),
+      replyToId: userMessage.id,
+      resendRequestSnapshot: {
+        sourceMessageId: userMessage.id,
+        sourceText: source,
+      },
+      createdAt: this.now(),
+    };
+    this.store.insertMessage(message);
+    this.store.addMirrorEvent("message.created", { message });
+    await send?.(message);
+    return true;
+  }
+
   async processIncomingText(
     text: string,
     send?: (message: Message) => void | Promise<void>
@@ -319,6 +407,12 @@ export class ReplyEngine {
     const delay = delayMin + this.random() * (delayMax - delayMin);
     await this.sleep(delay);
 
+    await this.maybeRephrase(userMessage, characterId, settings, send);
+    if (await this.maybeRequestResend(userMessage, characterId, settings, send)) {
+      await this.maybeAutoAdjustRoleSignal(characterId);
+      return { messages: [], userMessage };
+    }
+
     const minReplies = Math.max(1, Number(settings.minRepliesPerTurn ?? 1));
     const maxReplies = Math.max(minReplies, Number(settings.maxRepliesPerTurn ?? 2));
     const targetCount = randomInt(this.random, minReplies, maxReplies);
@@ -329,7 +423,9 @@ export class ReplyEngine {
       if (i > 0) await this.sleep(500 + this.random() * 2000);
 
       if (this.random() < MEDIA_GROUP_CHANCE) {
-        const count = randomInt(this.random, 2, Math.max(2, Number(settings.maxStickerCardsPerMessage ?? 3)));
+        const minCount = Math.max(1, Number(settings.minStickerCardsPerMessage ?? 1));
+        const maxCount = Math.max(minCount, Number(settings.maxStickerCardsPerMessage ?? 3));
+        const count = randomInt(this.random, Math.max(2, minCount), Math.max(2, maxCount));
         const mediaCards = this.drawRandomMediaCards(count);
         if (mediaCards.length >= 2) {
           const { message } = this.createMediaMessage(mediaCards, characterId);
