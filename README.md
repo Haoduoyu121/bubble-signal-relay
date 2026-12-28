@@ -1,5 +1,7 @@
 # Bubble Signal Relay
 
+[![CI](https://github.com/Haoduoyu121/bubble-signal-relay/actions/workflows/ci.yml/badge.svg)](https://github.com/Haoduoyu121/bubble-signal-relay/actions/workflows/ci.yml)
+
 泡泡信号个人 1v1 云端中继：每个用户部署自己的服务，通过官方微信 ClawBot/iLink 个人单聊通道，用泡泡信号自己的抽卡、回复和角色信号引擎与角色聊天。
 
 - 一个实例只使用一个角色、一个微信 ClawBot；
@@ -14,7 +16,7 @@
 要求：Linux、Docker Engine、Docker Compose v2。
 
 ```bash
-git clone <你的仓库地址> bubble-signal-relay
+git clone https://github.com/Haoduoyu121/bubble-signal-relay.git
 cd bubble-signal-relay
 chmod +x scripts/install.sh
 ./scripts/install.sh
