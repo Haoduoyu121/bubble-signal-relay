@@ -107,6 +107,9 @@ export interface Message {
   audioBlobId?: string;
   audioText?: string;
   audioGenerationMode?: "original" | "translated";
+  replyToId?: string;
+  wechatMessageId?: string;
+  wechatRefMsg?: Record<string, any>;
   [key: string]: unknown;
 }
 

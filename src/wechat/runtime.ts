@@ -163,7 +163,7 @@ export class WeChatRuntime {
               console.error("[wechat] send audio failed, falling back to text", this.lastError);
             }
           }
-          if (reply.content) await this.client.sendText(account, from, reply.content, contextToken);
+          if (reply.content) await this.client.sendText(account, from, reply.content, contextToken, reply.wechatRefMsg);
           return;
         }
         if (reply.kind === "media_group" && reply.mediaGroupId) {
@@ -224,11 +224,12 @@ export class WeChatRuntime {
           messageType: "media_group",
           content: text || "[图片]",
           mediaGroupId: groupId,
+          wechatMessageId: messageId,
           createdAt: Number(message.create_time_ms) || Date.now(),
         };
         await this.engine.processIncomingMessage(userMessage, send);
       } else if (text.trim()) {
-        await this.engine.processIncomingText(text.trim(), send);
+        await this.engine.processIncomingText(text.trim(), send, { wechatMessageId: messageId });
       }
     });
   }

@@ -339,6 +339,25 @@ export class ReplyEngine {
     this.store.addMirrorEvent("message.created", { message: notice });
   }
 
+  private maybeQuote(userMessage: Message, settings: CharacterSettings): { replyToId?: string; wechatRefMsg?: Record<string, any> } {
+    const probability = Math.max(0, Math.min(1, Number(settings.quoteProbability ?? 0.3)));
+    if (this.random() >= probability) return {};
+    const text = String(userMessage.content || "").trim();
+    const wechatMessageId = String(userMessage.wechatMessageId || "").trim();
+    if (!text || !wechatMessageId || text.startsWith("[")) return {};
+    return {
+      replyToId: userMessage.id,
+      wechatRefMsg: {
+        title: "引用了一条消息",
+        message_item: {
+          type: 1,
+          msg_id: wechatMessageId,
+          text_item: { text: text.slice(0, 300) },
+        },
+      },
+    };
+  }
+
   private async maybeRephrase(userMessage: Message, characterId: string, settings: CharacterSettings, send?: (message: Message) => void | Promise<void>) {
     if (settings.allowRephrase !== true) return;
     const source = String(userMessage.content || "").trim();
@@ -395,7 +414,8 @@ export class ReplyEngine {
 
   async processIncomingText(
     text: string,
-    send?: (message: Message) => void | Promise<void>
+    send?: (message: Message) => void | Promise<void>,
+    meta?: { wechatMessageId?: string }
   ): Promise<ProcessedReplyResult> {
     const character = this.store.getCharacter();
     if (!character) throw new Error("尚未导入角色。");
@@ -407,6 +427,7 @@ export class ReplyEngine {
       role: "user",
       kind: "text",
       content: text,
+      wechatMessageId: meta?.wechatMessageId,
       createdAt: this.now(),
     };
     return this.processIncomingMessage(userMessage, send);
@@ -451,6 +472,7 @@ export class ReplyEngine {
     let ttsCount = 0;
 
     for (let i = 0; i < targetCount; i += 1) {
+      const quote = i === 0 ? this.maybeQuote(userMessage, settings) : {};
       if (i > 0) await this.sleep(500 + this.random() * 2000);
 
       if (this.random() < MEDIA_GROUP_CHANCE) {
@@ -460,6 +482,7 @@ export class ReplyEngine {
         const mediaCards = this.drawRandomMediaCards(count);
         if (mediaCards.length >= 2) {
           const { message } = this.createMediaMessage(mediaCards, characterId);
+          Object.assign(message, quote);
           this.store.insertMessage(message);
           this.store.addMirrorEvent("message.created", { message });
           mediaCards.forEach((card) => this.markCardUsed(card));
@@ -472,6 +495,7 @@ export class ReplyEngine {
       const card = this.drawWeightedCard(weights);
       if (card && (card.kind === "sticker" || card.kind === "image")) {
         const { message } = this.createMediaMessage([card], characterId);
+        Object.assign(message, quote);
         this.store.insertMessage(message);
         this.store.addMirrorEvent("message.created", { message });
         this.markCardUsed(card);
@@ -485,6 +509,7 @@ export class ReplyEngine {
         : DEFAULT_FALLBACK_REPLIES;
       const content = card ? card.content : (pick(this.random, fallbackPool as string[]) || DEFAULT_FALLBACK_REPLIES[0]);
       let message = this.createTextMessage(card, characterId, content);
+      Object.assign(message, quote);
       const withTts = await this.maybeAttachTts(message, settings, ttsCount, ttsMaxCount);
       if (withTts.audioBlobId) ttsCount += 1;
       message = withTts;

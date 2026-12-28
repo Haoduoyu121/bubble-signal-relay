@@ -307,7 +307,9 @@ export class WeChatILinkClient {
     return getUpdates(account, syncBuf);
   }
 
-  async sendText(account: WeChatAccount, to: string, text: string, contextToken: string): Promise<void> {
+  async sendText(account: WeChatAccount, to: string, text: string, contextToken: string, refMsg?: Record<string, any>): Promise<void> {
+    const textItem: Record<string, any> = { type: MessageItemType.TEXT, text_item: { text } };
+    if (refMsg) textItem.ref_msg = refMsg;
     await sendMessage(account, {
       msg: {
         from_user_id: "",
@@ -315,7 +317,7 @@ export class WeChatILinkClient {
         client_id: crypto.randomUUID(),
         message_type: 2,
         message_state: 2,
-        item_list: [{ type: MessageItemType.TEXT, text_item: { text } }],
+        item_list: [textItem],
         context_token: contextToken || undefined,
       },
     });

@@ -84,6 +84,18 @@ async function main() {
   assert.equal(mediaGroup?.attachments.length, 1);
   assert.ok(store.getBlobPath(String(mediaGroup?.attachments[0].blobId)));
 
+  store.setMeta("settings", {
+    ...store.getSettings(),
+    allowRephrase: false,
+    allowCharacterRequestResend: false,
+    cardTypeWeights: { text: 1, sticker: 0, image: 0, emoji: 0, pat: 0 },
+    quoteProbability: 1,
+  });
+  const quoted = await engine.processIncomingText("引用测试", undefined, { wechatMessageId: "wx-msg-123" });
+  assert.equal(quoted.messages[0].replyToId, quoted.userMessage.id);
+  assert.equal(quoted.messages[0].wechatRefMsg?.message_item?.text_item?.text, "引用测试");
+  assert.equal(quoted.messages[0].wechatRefMsg?.message_item?.msg_id, "wx-msg-123");
+
   // Optional TTS: a local OpenAI-compatible speech endpoint returns a fake MP3.
   const fakeServer = http.createServer((request, response) => {
     if (request.method === "POST" && request.url === "/audio/speech") {
@@ -114,6 +126,7 @@ async function main() {
     allowCharacterRequestResend: false,
     cardTypeWeights: { text: 1, sticker: 0, image: 0, emoji: 0, pat: 0 },
     ttsAutoTTSOverride: "on",
+    quoteProbability: 0,
   });
   const ttsResult = await engine.processIncomingText("语音测试");
   assert.equal(ttsResult.messages.length, 1);
